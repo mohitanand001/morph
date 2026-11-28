@@ -86,7 +86,11 @@ enum Clip {
 
     /// RTF from HTML, the moment an app asks for it.
     static func rtf(from html: String) -> Data? {
-        guard let a = try? NSAttributedString(data: Data(html.utf8), options: [.documentType: NSAttributedString.DocumentType.html, .characterEncoding: String.Encoding.utf8.rawValue], documentAttributes: nil) else { return nil }
+        // WebKit reads the HTML; a big table can take it longer than its own short default time limit.
+        guard let a = try? NSAttributedString(data: Data(html.utf8), options: [.documentType: NSAttributedString.DocumentType.html, .characterEncoding: String.Encoding.utf8.rawValue, .timeout: 30], documentAttributes: nil) else {
+            Log.write("[morph] could not make RTF from a \(html.utf8.count / 1024) KB copy; apps get HTML and text")
+            return nil
+        }
         return try? a.data(from: NSRange(location: 0, length: a.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
     }
 }
