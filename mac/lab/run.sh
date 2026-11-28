@@ -25,7 +25,7 @@ report_json() { # file part
   node -e '
     const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); const part = process.argv[2];
     const clean = (t) => String(t).replace(/[\r\n%]/g, " ");
-    for (const x of r.results.filter((x) => !x.ok)) console.log("::error title=FAIL " + part + "::" + clean(x.name + " | " + x.detail).slice(0, 400));
+    for (const x of r.results.filter((x) => !x.ok)) console.log("::error title=FAIL " + part + "::" + clean(x.name + " | " + x.detail).slice(0, 1200));
     console.log("::notice title=" + part + "::" + r.passed + " passed, " + r.failed + " failed :: " + clean(r.results.map((x) => (x.ok ? "ok " : "FAIL ") + x.name).join(" ; ")));
     process.exit(r.failed ? 1 : 0);' "$1" "$2"
 }
@@ -42,7 +42,7 @@ for svc in kTCCServiceAccessibility kTCCServicePostEvent; do
   sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
     "insert or replace into access (service,client,client_type,auth_value,auth_reason,auth_version,csreq,flags) values ('$svc','$APP/Contents/MacOS/Morph',1,2,4,1,NULL,0)" || echo "::warning::could not grant $svc"
 done
-MORPH_HOME="$T/home-lab" MORPH_LAB_APPS="$T/apps" alarm 400 "$APP/Contents/MacOS/Morph" --lab "$OUT/lab.json"
+MORPH_HOME="$T/home-lab" MORPH_LAB_APPS="$T/apps" alarm 800 "$APP/Contents/MacOS/Morph" --lab "$OUT/lab.json"
 if [ -f "$OUT/lab.json" ]; then report_json "$OUT/lab.json" lab || fail=1; else echo "::error title=FAIL lab::the lab wrote no results"; fail=1; fi
 tail -n 40 "$T/home-lab/Logs/Morph.log" 2>/dev/null
 for k in slack jira chat keepass editor; do for p in $(pgrep -f "$T/apps/$k.app/" || true); do kill "$p" 2>/dev/null || true; done; done

@@ -54,6 +54,14 @@ What differs from Linux:
 
 ## Testing
 
+**Does the Mac match Linux?** `test/parity.test.js` plays the same story on both (copy in ChatGPT, switch to Slack,
+pick Jira, Undo, every Settings page, the same setting changes) and compares every line each panel shows and what
+each wrote to the clipboard. The only differences allowed are the Mac's own on purpose: ⌘ key symbols, About,
+what Uninstall removes, image tables built in, the Mac's permissions in Privacy. On the CI Mac the self-test also
+converts every copy the tests know for every app (730 conversions) in JavaScriptCore and compares each with
+Linux's answer: they must be identical.
+
+
 - `node test/mac-host.test.js`: the whole bundle in a bare JavaScript context with a pretend Mac (copying,
   converting, privacy, shortcuts, PDF, image tables, updates, the panel's words).
 - `node test/mac-panel.test.js`: the panel page in Chromium with specs from the real logic: every view fits,
@@ -61,7 +69,7 @@ What differs from Linux:
   `test-results/mac-panel/`.
 - **The Mac lab** (`mac/lab/run.sh`, the `lab` job in `.github/workflows/mac.yml`): the real Morph on a CI Mac with
   stand-in apps (`mac/lab/FakeApp.swift`: "Slack", a "Jira" browser tab, a chat app, KeePassXC, a plain editor)
-  that copy and paste through the real clipboard, with real key presses and mouse clicks (35 checks): window
+  that copy and paste through the real clipboard, with real key presses and mouse clicks (49 checks, on macOS 26, macOS 15 and an Intel Mac): window
   titles, Convert automatically on switching apps, ⌘V, ⌃⌥V and ⌃⌥⇧V into the apps, password-manager and
   concealed copies never read, RTF copies, a table read from a picture, opening the panel with the mouse,
   clicking an app in it, typing still going to your app, Settings, a click elsewhere closing it, dragging the

@@ -40,7 +40,7 @@ function mac(opts = {}) {
     await flush();
   };
   m.native = {
-    version: '0.15.0-rc.19', home: '/Users/t', supportDir: '/Users/t/Library/Application Support/Morph', downloadsDir: '/Users/t/Downloads',
+    version: require('../package.json').version, home: '/Users/t', supportDir: '/Users/t/Library/Application Support/Morph', downloadsDir: '/Users/t/Downloads',
     debug: true, canOcr: true,
     now: () => m.t,
     log: (s) => m.logs.push(String(s)),

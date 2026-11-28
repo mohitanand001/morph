@@ -37,6 +37,20 @@ final class SelfTest: NSObject, NSApplicationDelegate {
               return JSON.stringify(r.out); })()
             """)?.toString() ?? ""
         check("it converts Markdown for Slack", conv.contains("*ship*"), conv)
+        // Every copy the tests know, for every app: JavaScriptCore must give exactly what Linux gives.
+        if let pp = ProcessInfo.processInfo.environment["MORPH_PARITY"], let cases = try? String(contentsOfFile: pp, encoding: .utf8) {
+            let started = Date()
+            let res = bridge.ctx.evaluateScript("""
+                (function (cs) { var bad = [];
+                  cs.forEach(function (c) { var r = FB.engine.run({ html: c.html, text: c.text, context: null }, c.dest);
+                    var o = r.out ? { html: r.out.html || '', text: r.out.text || '' } : null;
+                    if (JSON.stringify(o) !== JSON.stringify(c.out) || !!r.has !== c.has) bad.push(c.name + ' → ' + c.dest); });
+                  return JSON.stringify({ n: cs.length, bad: bad.length, first: bad.slice(0, 6) }); })(\(cases))
+                """)?.toString() ?? ""
+            let j = (try? JSONSerialization.jsonObject(with: Data(res.utf8))) as? [String: Any] ?? [:]
+            let n = (j["n"] as? NSNumber)?.intValue ?? 0, bad = (j["bad"] as? NSNumber)?.intValue ?? -1
+            check("every conversion matches Linux exactly (\(n) copies × apps, \(Int(Date().timeIntervalSince(started) * 1000)) ms)", n > 500 && bad == 0, res)
+        }
 
         // 2. The clipboard: both formats, Morph's own mark, and RTF-only copies.
         let before = Clip.changeCount()
@@ -46,6 +60,9 @@ final class SelfTest: NSObject, NSApplicationDelegate {
         check("the clipboard takes HTML and plain text together", wrote && (r["text"] as? String) == "Morph test" && ((r["html"] as? String) ?? "").contains("<b>Morph</b>"), Json.string(r))
         check("…with RTF for Mac apps and Morph's own mark", types.contains("public.rtf") && types.contains("dev.morph.own"), types.joined(separator: ","))
         check("the change counter moves on a write", Clip.changeCount() > before)
+        let rtfData = NSPasteboard.general.data(forType: .rtf)
+        let rtfBack = rtfData.flatMap { NSAttributedString(rtf: $0, documentAttributes: nil) }?.string ?? ""
+        check("the RTF is made when asked for, with the text in it", rtfBack.contains("Morph test"), "\(rtfData?.count ?? 0) bytes")
         let rtfText = NSAttributedString(string: "Bold words", attributes: [.font: NSFont.boldSystemFont(ofSize: 12)])
         let rtf = try? rtfText.data(from: NSRange(location: 0, length: rtfText.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
         NSPasteboard.general.clearContents()

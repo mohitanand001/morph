@@ -38,6 +38,7 @@ final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     var onAction: ((String) -> Void)?
     var onMessage: (([String: Any]) -> Void)? // (the self-test listens)
     private(set) var ready = false
+    var history: [String] = [] // the last sizes the page asked for (for the lab)
     private var pending: String?
     private var mode = "hidden"
     private var size = NSSize(width: 1, height: 1)
@@ -62,6 +63,9 @@ final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
+        // Every point of the window takes the click, even before WebKit has painted it (a clear window otherwise
+        // lets clicks on not-yet-painted parts fall through to the app or desktop behind it).
+        window.ignoresMouseEvents = false
         window.level = .statusBar
         window.hidesOnDeactivate = false
         window.isFloatingPanel = true
@@ -104,6 +108,8 @@ final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             if let a = m["action"] as? String, a.range(of: #"^[a-z]+:[a-z0-9]*$"#, options: .regularExpression) != nil { onAction?(a) }
         case "size":
             let newMode = m["mode"] as? String ?? "hidden"
+            history.append(String(format: "%.2f %@ %@x%@", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000), newMode, "\(m["w"] ?? "")", "\(m["h"] ?? "")"))
+            if history.count > 12 { history.removeFirst() }
             if newMode != "panel" || mode != "panel" { openTop = nil }
             mode = newMode
             size = NSSize(width: max(1, (m["w"] as? NSNumber)?.doubleValue ?? 1), height: max(1, (m["h"] as? NSNumber)?.doubleValue ?? 1))

@@ -192,6 +192,8 @@ function createCore(io) {
     const id = String(w.app || '').replace(/\.desktop$/, '').replace(/^(org|com|io|net)\.[^.]+\./, '').replace(/[-_](server|bin|app)$/i, '').replace(/[-_.]+/g, ' ').trim();
     return id ? (id.charAt(0).toUpperCase() + id.slice(1)).slice(0, 30) : 'another app';
   };
+  // Where a copy that was read came from, by a name people know: the app it was copied in (else the one in front).
+  const readFromLabel = () => { const w = (copyWin && copyWin.win) || winNow; return w ? appLabel(w) : ''; };
   function note(kind, app, chars) {
     if (winNow && (isSelf(winNow) || /^gjs$/i.test(String(winNow.app || '')))) return; // Morph's own windows
     readLog.push({ at: io.now(), kind, app: String(app || '').slice(0, 30), chars: chars || 0 });
@@ -580,7 +582,7 @@ function createCore(io) {
     const sh = await readNow();
     if (!sh || sh.secret) return null;
     if (looksSecret(sh)) {
-      note('read', currentRule ? currentRule.name : (winNow && winNow.app ? String(winNow.app).replace(/\.desktop$/, '') : ''), String(sh.text).trim().length);
+      note('read', readFromLabel(), String(sh.text).trim().length);
       original = null; lastCopy = null; crossLinks = [];
       clipStatus = 'Nothing to convert';
       sendPill();
@@ -593,7 +595,7 @@ function createCore(io) {
       sendPill();
       return null;
     }
-    note('read', currentRule ? currentRule.name : (winNow && winNow.app ? String(winNow.app).replace(/\.desktop$/, '') : ''), (sh.text || '').length || (sh.html || '').length);
+    note('read', readFromLabel(), (sh.text || '').length || (sh.html || '').length);
     const site = siteOf(sh.html);
     if (site) atlassianSite = site; // learned from what you copy, so it stays in memory: never written to disk
     const context = copyWin && (copyWin.text === null || copyWin.text === sh.text) ? describeSource(copyWin.win, copyWin.rule, sh.html, { atlassian: atlassianSite }) : null;

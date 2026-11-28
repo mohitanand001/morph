@@ -37,9 +37,12 @@ enum Clip {
                 var t = esc(ns.substring(with: r))
                 if let f = attrs[.font] as? NSFont {
                     let tr = f.fontDescriptor.symbolicTraits
-                    if tr.contains(.monoSpace) { t = "<code>" + t + "</code>" }
-                    if tr.contains(.italic) { t = "<i>" + t + "</i>" }
-                    if tr.contains(.bold) { t = "<b>" + t + "</b>" }
+                    let fm = NSFontManager.shared.traits(of: f)
+                    // Bold or italic by the font, or drawn bold (a thicker outline) when the font has no bold face.
+                    let bold = tr.contains(.bold) || fm.contains(.boldFontMask) || (attrs[.strokeWidth] as? Double ?? 0) < 0
+                    if tr.contains(.monoSpace) || fm.contains(.fixedPitchFontMask) { t = "<code>" + t + "</code>" }
+                    if tr.contains(.italic) || fm.contains(.italicFontMask) || (attrs[.obliqueness] as? Double ?? 0) > 0 { t = "<i>" + t + "</i>" }
+                    if bold { t = "<b>" + t + "</b>" }
                 }
                 if (attrs[.underlineStyle] as? Int ?? 0) != 0 && attrs[.link] == nil { t = "<u>" + t + "</u>" }
                 if (attrs[.strikethroughStyle] as? Int ?? 0) != 0 { t = "<s>" + t + "</s>" }
@@ -65,20 +68,44 @@ enum Clip {
     /// Puts both versions on the clipboard: HTML (and RTF made from it, for Mac apps that prefer RTF) and plain text,
     /// marked as Morph's own so it is never taken for a new copy.
     static func write(html: String, text: String) -> Bool {
-        var rtf: Data?
-        if !html.isEmpty, html.utf8.count < 2_000_000,
-           let a = try? NSAttributedString(data: Data(html.utf8), options: [.documentType: NSAttributedString.DocumentType.html, .characterEncoding: String.Encoding.utf8.rawValue], documentAttributes: nil) {
-            rtf = try? a.data(from: NSRange(location: 0, length: a.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
-        }
-        pb.clearContents()
+        let item = NSPasteboardItem()
         var ok = true
-        if !html.isEmpty { ok = pb.setString(html, forType: .html) && ok }
-        if let rtf = rtf { _ = pb.setData(rtf, forType: .rtf) }
-        if !text.isEmpty { ok = pb.setString(text, forType: .string) && ok }
-        _ = pb.setData(Data(), forType: own)
-        _ = pb.setString(Bundle.main.bundleIdentifier ?? "dev.morph.app", forType: NSPasteboard.PasteboardType("org.nspasteboard.source"))
-        return ok && (!html.isEmpty || !text.isEmpty)
+        if !html.isEmpty { ok = item.setString(html, forType: .html) && ok }
+        if !text.isEmpty { ok = item.setString(text, forType: .string) && ok }
+        // RTF (for Mac apps that prefer it) is made only when an app asks for it: making it takes WebKit, which is
+        // slow for a big table, and most apps take the HTML or the text.
+        if !html.isEmpty && html.utf8.count < 2_000_000 {
+            RTFProvider.shared.html = html
+            item.setDataProvider(RTFProvider.shared, forTypes: [.rtf])
+        }
+        item.setData(Data(), forType: own)
+        item.setString(Bundle.main.bundleIdentifier ?? "dev.morph.app", forType: NSPasteboard.PasteboardType("org.nspasteboard.source"))
+        pb.clearContents()
+        return pb.writeObjects([item]) && ok && (!html.isEmpty || !text.isEmpty)
     }
+
+    /// RTF from HTML, the moment an app asks for it.
+    static func rtf(from html: String) -> Data? {
+        // WebKit reads the HTML; a big table can take it longer than its own short default time limit.
+        guard let a = try? NSAttributedString(data: Data(html.utf8), options: [.documentType: NSAttributedString.DocumentType.html, .characterEncoding: String.Encoding.utf8.rawValue, .timeout: 30], documentAttributes: nil) else {
+            Log.write("[morph] could not make RTF from a \(html.utf8.count / 1024) KB copy; apps get HTML and text")
+            return nil
+        }
+        return try? a.data(from: NSRange(location: 0, length: a.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+    }
+}
+
+final class RTFProvider: NSObject, NSPasteboardItemDataProvider {
+    static let shared = RTFProvider()
+    var html = ""
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        guard type == .rtf else { return }
+        let make = { Clip.rtf(from: self.html) }
+        // AppKit asks on the main thread; WebKit's HTML reader needs it.
+        let data = Thread.isMainThread ? make() : DispatchQueue.main.sync(execute: make)
+        if let d = data { item.setData(d, forType: .rtf) }
+    }
+    func pasteboardFinishedWithDataProvider(_ pasteboard: NSPasteboard) {}
 }
 
 enum Front {
