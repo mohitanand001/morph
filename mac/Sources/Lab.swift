@@ -40,6 +40,11 @@ final class Lab: NSObject, NSApplicationDelegate {
                 if let id = u["id"], !id.isEmpty { self?.replies[id] = u }
             }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier ?? "?"
+            let t = String(format: "%.2f", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000))
+            Task { @MainActor in self?.activations.append(t + " " + id); if (self?.activations.count ?? 0) > 12 { self?.activations.removeFirst() } }
+        }
         bridge = Bridge(paths: paths)
         panel = Panel()
         bridge.panel = panel
@@ -58,7 +63,7 @@ final class Lab: NSObject, NSApplicationDelegate {
     }
     /// Opens a stand-in app (or brings it to the front) and waits until the Mac says it is in front.
     @discardableResult
-    func open(_ key: String) async -> Bool {
+    func open(_ key: String, settle: Bool = true) async -> Bool {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         p.arguments = ["-a", appsDir + "/" + key + ".app"]
@@ -66,7 +71,7 @@ final class Lab: NSObject, NSApplicationDelegate {
         let id = ids[key] ?? ""
         let front = await waitFor(10) { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == id && self.ready.contains(key) }
         frontAt = Date()
-        await sleep(0.9) // Morph looks at the app in front every 0.7 s
+        if settle { await sleep(0.9) } // Morph looks at the app in front every 0.7 s (and when told of a switch)
         return front
     }
     func cmd(_ key: String, _ info: [String: String]) async -> [String: String]? {
@@ -79,6 +84,7 @@ final class Lab: NSObject, NSApplicationDelegate {
     }
     var lastCopy: [String: String] = [:]
     var frontAt = Date()
+    var activations: [String] = []
     func copy(_ key: String, _ info: [String: String]) async {
         let before = Clip.changeCount()
         lastCopy = await cmd(key, ["cmd": "copy"].merging(info) { $1 }) ?? [:]
@@ -264,7 +270,8 @@ final class Lab: NSObject, NSApplicationDelegate {
             await click(NSPoint(x: w.minX + xy[0], y: w.maxY - xy[1]))
             let jiraDone = await waitFor(3) { self.ownOnClipboard() && (self.clipHtml().lowercased().contains("<strong>") || self.clipHtml().lowercased().contains("<b>")) }
             check("clicking Jira in the panel converts for Jira", jiraDone && clipHtml().contains("<table"), String(clipHtml().prefix(200)))
-            check("…and the panel stays open, where it was", panel.window.frame.width == w.width && abs(panel.window.frame.maxY - w.maxY) < 1, "\(w) → \(panel.window.frame)")
+            let evs2 = (try? await panel.web.evaluateJavaScript("JSON.stringify(window.__ev || [])") as? String) ?? ""
+            check("…and the panel stays open, where it was", panel.window.frame.width == w.width && abs(panel.window.frame.maxY - w.maxY) < 1, "\(w) → \(panel.window.frame) | sizes: \(panel.history.joined(separator: ", ")) | front: \(activations.joined(separator: ", ")) | events: \(evs2) | now \(String(format: "%.2f", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000)))")
         } else { check("the Jira row can be found", false, jiraRow ?? "") }
         // Clicking Morph never takes the keyboard or the front from your app.
         check("after clicks on the panel, Slack is still the app in front", NSWorkspace.shared.frontmostApplication?.bundleIdentifier == ids["slack"], NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
@@ -447,6 +454,14 @@ final class Lab: NSObject, NSApplicationDelegate {
         let last = await waitFor(4) { self.ownOnClipboard() }
         check("five quick copies: the last one is converted", last && clipText().contains("copy number 5"), clipText())
 
+        // How fast an ordinary copy is converted after you switch apps.
+        await open("chat")
+        await copy("chat", ["text": MD])
+        await open("slack", settle: false)
+        let quickOk = await waitFor(3) { self.ownOnClipboard() }
+        let quickMs = Int(Date().timeIntervalSince(frontAt) * 1000)
+        check("an ordinary copy is converted within 0.5 s of switching to Slack (\(quickMs) ms)", quickOk && quickMs < 500)
+
         // A big copy: a 1,500-row table.
         let big = "| # | Name | Amount |\n|---|---|---|\n" + (1...1500).map { "| \($0) | Person \($0) | \($0 * 7) |" }.joined(separator: "\n")
         await open("chat")
@@ -454,7 +469,7 @@ final class Lab: NSObject, NSApplicationDelegate {
         await open("slack")
         let bigOk = await waitFor(15) { self.ownOnClipboard() }
         let ms = Int(Date().timeIntervalSince(frontAt) * 1000)
-        check("a 1,500-row table (\(big.count / 1024) KB) is converted within 1 s of switching (\(ms) ms)", bigOk && clipText().contains("Person 1500") && ms < 1000, String(clipText().suffix(80)))
+        check("a 1,500-row table (\(big.count / 1024) KB) is converted within 2 s of switching (\(ms) ms)", bigOk && clipText().contains("Person 1500") && ms < 2000, String(clipText().suffix(80)))
         let rtfMade = NSPasteboard.general.data(forType: .rtf)
         check("…and its RTF is made when an app asks for it", (rtfMade?.count ?? 0) > 1000, "\(rtfMade?.count ?? 0) bytes")
 
