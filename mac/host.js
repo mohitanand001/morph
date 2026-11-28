@@ -189,6 +189,9 @@ function startMorphMac(native, opts) {
     core.focus(w ? { app: w.app, title: w.title, name: w.name } : { app: '', title: '' }, HELPER_VERSION);
   }
 
+  // The app tells us at once when you switch apps (the regular look also catches a new tab or window title).
+  globalThis.__morphFront = () => { try { checkFront(); } catch (e) { warn('front check failed:', e && e.message); } };
+
   // ---------------------------------------------------------------- new copies
   let seen = -1;     // the change counter last looked at
   let polling = false;

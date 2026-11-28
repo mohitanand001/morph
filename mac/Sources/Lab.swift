@@ -454,7 +454,7 @@ final class Lab: NSObject, NSApplicationDelegate {
         await open("slack")
         let bigOk = await waitFor(15) { self.ownOnClipboard() }
         let ms = Int(Date().timeIntervalSince(frontAt) * 1000)
-        check("a 1,500-row table (\(big.count / 1024) KB) is converted within 2.5 s of switching (\(ms) ms, Morph looks every 0.7 s)", bigOk && clipText().contains("Person 1500") && ms < 2500, String(clipText().suffix(80)))
+        check("a 1,500-row table (\(big.count / 1024) KB) is converted within 1 s of switching (\(ms) ms)", bigOk && clipText().contains("Person 1500") && ms < 1000, String(clipText().suffix(80)))
         let rtfMade = NSPasteboard.general.data(forType: .rtf)
         check("…and its RTF is made when an app asks for it", (rtfMade?.count ?? 0) > 1000, "\(rtfMade?.count ?? 0) bytes")
 

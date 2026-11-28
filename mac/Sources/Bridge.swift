@@ -151,6 +151,10 @@ final class Bridge {
     func start() {
         ctx.evaluateScript("startMorphMac(native)")
         Hotkeys.shared.onPress = { [weak self] id in self?.ctx.objectForKeyedSubscript("__morphHotkey")?.call(withArguments: [id]) }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            // A moment later, so the new app's front window (and its title) is in place.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self?.ctx.objectForKeyedSubscript("__morphFront")?.call(withArguments: []) }
+        }
     }
 
     func action(_ a: String) {
