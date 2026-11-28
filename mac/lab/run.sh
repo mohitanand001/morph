@@ -25,7 +25,7 @@ report_json() { # file part
   node -e '
     const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); const part = process.argv[2];
     const clean = (t) => String(t).replace(/[\r\n%]/g, " ");
-    for (const x of r.results.filter((x) => !x.ok)) console.log("::error title=FAIL " + part + "::" + clean(x.name + " | " + x.detail).slice(0, 400));
+    for (const x of r.results.filter((x) => !x.ok)) console.log("::error title=FAIL " + part + "::" + clean(x.name + " | " + x.detail).slice(0, 1200));
     console.log("::notice title=" + part + "::" + r.passed + " passed, " + r.failed + " failed :: " + clean(r.results.map((x) => (x.ok ? "ok " : "FAIL ") + x.name).join(" ; ")));
     process.exit(r.failed ? 1 : 0);' "$1" "$2"
 }

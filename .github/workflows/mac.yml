@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(startsWith(github.ref, 'refs/heads/mac-') && '[{"os":"macos-latest","n":"1"},{"os":"macos-latest","n":"2"},{"os":"macos-15","n":"1"},{"os":"macos-15-intel","n":"1"}]' || '[{"os":"macos-latest","n":"1"}]') }}
+        include: ${{ fromJSON(startsWith(github.ref, 'refs/heads/mac-') && '[{"os":"macos-latest","n":"1"},{"os":"macos-latest","n":"2"},{"os":"macos-15","n":"1"},{"os":"macos-15","n":"2"},{"os":"macos-15-intel","n":"1"}]' || '[{"os":"macos-latest","n":"1"}]') }}
     runs-on: ${{ matrix.os }}
     name: lab (${{ matrix.os }} ${{ matrix.n }})
     steps:
