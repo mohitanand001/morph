@@ -65,6 +65,7 @@ final class Lab: NSObject, NSApplicationDelegate {
         try? p.run()
         let id = ids[key] ?? ""
         let front = await waitFor(10) { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == id && self.ready.contains(key) }
+        frontAt = Date()
         await sleep(0.9) // Morph looks at the app in front every 0.7 s
         return front
     }
@@ -77,6 +78,7 @@ final class Lab: NSObject, NSApplicationDelegate {
         return replies[id]
     }
     var lastCopy: [String: String] = [:]
+    var frontAt = Date()
     func copy(_ key: String, _ info: [String: String]) async {
         let before = Clip.changeCount()
         lastCopy = await cmd(key, ["cmd": "copy"].merging(info) { $1 }) ?? [:]
@@ -401,7 +403,7 @@ final class Lab: NSObject, NSApplicationDelegate {
         press(kVK_ANSI_V, [.maskControl, .maskAlternate])
         await sleep(1.5)
         let offText = (await cmd("jira", ["cmd": "report"]) ?? [:])["text"] ?? "?"
-        check("a shortcut switched off in Settings does nothing", keyRow && offText.isEmpty, "row clicked: \(keyRow), pasted: '\(offText)'")
+        check("a shortcut switched off in Settings does nothing (the keys reach the app as they are)", keyRow && !offText.contains("one"), "row clicked: \(keyRow), pasted: '\(offText)'")
         if await openPanelByClick() { bridge.action("view:keys"); await sleep(0.5); _ = await clickText(".opt", containing: "Paste converted"); await sleep(0.6); bridge.action("view:main") }
         await open("jira")
         _ = await cmd("jira", ["cmd": "clear"])
@@ -447,10 +449,14 @@ final class Lab: NSObject, NSApplicationDelegate {
 
         // A big copy: a 1,500-row table.
         let big = "| # | Name | Amount |\n|---|---|---|\n" + (1...1500).map { "| \($0) | Person \($0) | \($0 * 7) |" }.joined(separator: "\n")
-        let t0 = Date()
-        let bigOk = await convertOnce(big, timeout: 15)
-        let ms = Int(Date().timeIntervalSince(t0) * 1000) - 1500 // minus the lab's own waits
-        check("a 1,500-row table (\(big.count / 1024) KB) is converted (\(max(ms, 0)) ms)", bigOk && clipText().contains("Person 1500"), String(clipText().suffix(80)))
+        await open("chat")
+        await copy("chat", ["text": big])
+        await open("slack")
+        let bigOk = await waitFor(15) { self.ownOnClipboard() }
+        let ms = Int(Date().timeIntervalSince(frontAt) * 1000)
+        check("a 1,500-row table (\(big.count / 1024) KB) is converted within 2.5 s of switching (\(ms) ms, Morph looks every 0.7 s)", bigOk && clipText().contains("Person 1500") && ms < 2500, String(clipText().suffix(80)))
+        let rtfMade = NSPasteboard.general.data(forType: .rtf)
+        check("…and its RTF is made when an app asks for it", (rtfMade?.count ?? 0) > 1000, "\(rtfMade?.count ?? 0) bytes")
 
         // Twenty copy-and-convert rounds: every one works, and memory stays put.
         let mem0 = residentMB()

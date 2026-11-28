@@ -46,6 +46,9 @@ final class SelfTest: NSObject, NSApplicationDelegate {
         check("the clipboard takes HTML and plain text together", wrote && (r["text"] as? String) == "Morph test" && ((r["html"] as? String) ?? "").contains("<b>Morph</b>"), Json.string(r))
         check("…with RTF for Mac apps and Morph's own mark", types.contains("public.rtf") && types.contains("dev.morph.own"), types.joined(separator: ","))
         check("the change counter moves on a write", Clip.changeCount() > before)
+        let rtfData = NSPasteboard.general.data(forType: .rtf)
+        let rtfBack = rtfData.flatMap { NSAttributedString(rtf: $0, documentAttributes: nil) }?.string ?? ""
+        check("the RTF is made when asked for, with the text in it", rtfBack.contains("Morph test"), "\(rtfData?.count ?? 0) bytes")
         let rtfText = NSAttributedString(string: "Bold words", attributes: [.font: NSFont.boldSystemFont(ofSize: 12)])
         let rtf = try? rtfText.data(from: NSRange(location: 0, length: rtfText.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
         NSPasteboard.general.clearContents()
