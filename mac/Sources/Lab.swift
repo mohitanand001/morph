@@ -270,8 +270,9 @@ final class Lab: NSObject, NSApplicationDelegate {
         let jiraRow = try? await panel.web.evaluateJavaScript("(function(){var b=[...document.querySelectorAll('.row')].find(function(x){return /Jira/.test(x.innerText)}); if(!b) return ''; var r=b.getBoundingClientRect(); return JSON.stringify([r.left+r.width/2, r.top+r.height/2]);})()") as? String
         if let s = jiraRow, let xy = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Double], xy.count == 2 {
             let w = panel.window.frame
+            let count0 = Clip.changeCount()
             await click(NSPoint(x: w.minX + xy[0], y: w.maxY - xy[1]))
-            let jiraDone = await waitFor(3) { self.ownOnClipboard() && (self.clipHtml().lowercased().contains("<strong>") || self.clipHtml().lowercased().contains("<b>")) }
+            let jiraDone = await waitFor(3) { Clip.changeCount() != count0 && self.ownOnClipboard() && (self.clipHtml().lowercased().contains("<strong>") || self.clipHtml().lowercased().contains("<b>")) }
             check("clicking Jira in the panel converts for Jira", jiraDone && clipHtml().contains("<table"), String(clipHtml().prefix(200)))
             let evs2 = (try? await panel.web.evaluateJavaScript("JSON.stringify(window.__ev || [])") as? String) ?? ""
             check("…and the panel stays open, where it was", panel.window.frame.width == w.width && abs(panel.window.frame.maxY - w.maxY) < 1, "front: \(activations.suffix(3).joined(separator: ", ")) | clicks: \(clicks.suffix(3).joined(separator: ", ")) | sizes: \(panel.history.suffix(3).joined(separator: ", ")) | events: \(evs2.suffix(160)) | \(w) → \(panel.window.frame)")

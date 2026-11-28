@@ -63,6 +63,9 @@ final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
+        // Every point of the window takes the click, even before WebKit has painted it (a clear window otherwise
+        // lets clicks on not-yet-painted parts fall through to the app or desktop behind it).
+        window.ignoresMouseEvents = false
         window.level = .statusBar
         window.hidesOnDeactivate = false
         window.isFloatingPanel = true
