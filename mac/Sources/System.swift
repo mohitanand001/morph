@@ -37,9 +37,12 @@ enum Clip {
                 var t = esc(ns.substring(with: r))
                 if let f = attrs[.font] as? NSFont {
                     let tr = f.fontDescriptor.symbolicTraits
-                    if tr.contains(.monoSpace) { t = "<code>" + t + "</code>" }
-                    if tr.contains(.italic) { t = "<i>" + t + "</i>" }
-                    if tr.contains(.bold) { t = "<b>" + t + "</b>" }
+                    let fm = NSFontManager.shared.traits(of: f)
+                    // Bold or italic by the font, or drawn bold (a thicker outline) when the font has no bold face.
+                    let bold = tr.contains(.bold) || fm.contains(.boldFontMask) || (attrs[.strokeWidth] as? Double ?? 0) < 0
+                    if tr.contains(.monoSpace) || fm.contains(.fixedPitchFontMask) { t = "<code>" + t + "</code>" }
+                    if tr.contains(.italic) || fm.contains(.italicFontMask) || (attrs[.obliqueness] as? Double ?? 0) > 0 { t = "<i>" + t + "</i>" }
+                    if bold { t = "<b>" + t + "</b>" }
                 }
                 if (attrs[.underlineStyle] as? Int ?? 0) != 0 && attrs[.link] == nil { t = "<u>" + t + "</u>" }
                 if (attrs[.strikethroughStyle] as? Int ?? 0) != 0 { t = "<s>" + t + "</s>" }

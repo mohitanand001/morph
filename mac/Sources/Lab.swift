@@ -235,9 +235,10 @@ final class Lab: NSObject, NSApplicationDelegate {
         // Notes and TextEdit copy RTF only: read as HTML.
         await open("chat")
         await copy("chat", ["rtf": "<p><b>Bold</b> words and <i>more</i> words in a note</p>"])
+        let rtfAsHtml = String((Clip.read()["html"] as? String ?? "").prefix(300))
         await open("slack")
         let rtf = await waitFor(4) { self.ownOnClipboard() }
-        check("an RTF-only copy (Notes, TextEdit) is converted for Slack", rtf && clipText().contains("*Bold*"), clipText())
+        check("an RTF-only copy (Notes, TextEdit) is converted for Slack", rtf && clipText().contains("*Bold*"), clipText() + " | read as: " + rtfAsHtml)
 
         // A screenshot of a table: picking Slack reads it with the Mac's text recognition.
         await open("chat")
@@ -457,10 +458,11 @@ final class Lab: NSObject, NSApplicationDelegate {
         // How fast an ordinary copy is converted after you switch apps.
         await open("chat")
         await copy("chat", ["text": MD])
+        let q0 = Date()
         await open("slack", settle: false)
         let quickOk = await waitFor(3) { self.ownOnClipboard() }
-        let quickMs = Int(Date().timeIntervalSince(frontAt) * 1000)
-        check("an ordinary copy is converted within 0.5 s of switching to Slack (\(quickMs) ms)", quickOk && quickMs < 500)
+        let quickMs = Int(Date().timeIntervalSince(q0) * 1000), frontMs = Int(frontAt.timeIntervalSince(q0) * 1000)
+        check("an ordinary copy is converted by the time Slack is in front (\(quickMs) ms; the Mac took \(frontMs) ms to switch)", quickOk && quickMs < frontMs + 500)
 
         // A big copy: a 1,500-row table.
         let big = "| # | Name | Amount |\n|---|---|---|\n" + (1...1500).map { "| \($0) | Person \($0) | \($0 * 7) |" }.joined(separator: "\n")
