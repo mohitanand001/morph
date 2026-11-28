@@ -209,8 +209,10 @@ function startMorphMac(native, opts) {
     if (native.changeCount() !== n) { seen = -1; return; } // a newer copy came meanwhile: that one counts
     lastRead = null; // read what is there now
     if (types.includes(OWN_TYPE)) { log('clipboard: Morph\'s own write'); return; }
-    // The copy was made in the app in front just now (asked at once, before anything else can change it).
-    const w = frontNow() || front;
+    // The copy was made in the app in front just now (asked at once, before anything else can change it). Morph's
+    // idea of the app you are in is brought up to date first, as the GNOME helper does on Linux.
+    checkFront();
+    const w = front;
     const from = w ? { app: w.app, title: w.title, name: w.name } : { app: '', title: '' };
     const secret = types.some((t) => SECRET_TYPES.test(t));
     // Privacy: decided by the app the copy was made in and by the copy's own marks, before anything is read.

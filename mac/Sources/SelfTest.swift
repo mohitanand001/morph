@@ -37,6 +37,20 @@ final class SelfTest: NSObject, NSApplicationDelegate {
               return JSON.stringify(r.out); })()
             """)?.toString() ?? ""
         check("it converts Markdown for Slack", conv.contains("*ship*"), conv)
+        // Every copy the tests know, for every app: JavaScriptCore must give exactly what Linux gives.
+        if let pp = ProcessInfo.processInfo.environment["MORPH_PARITY"], let cases = try? String(contentsOfFile: pp, encoding: .utf8) {
+            let started = Date()
+            let res = bridge.ctx.evaluateScript("""
+                (function (cs) { var bad = [];
+                  cs.forEach(function (c) { var r = FB.engine.run({ html: c.html, text: c.text, context: null }, c.dest);
+                    var o = r.out ? { html: r.out.html || '', text: r.out.text || '' } : null;
+                    if (JSON.stringify(o) !== JSON.stringify(c.out) || !!r.has !== c.has) bad.push(c.name + ' → ' + c.dest); });
+                  return JSON.stringify({ n: cs.length, bad: bad.length, first: bad.slice(0, 6) }); })(\(cases))
+                """)?.toString() ?? ""
+            let j = (try? JSONSerialization.jsonObject(with: Data(res.utf8))) as? [String: Any] ?? [:]
+            let n = (j["n"] as? NSNumber)?.intValue ?? 0, bad = (j["bad"] as? NSNumber)?.intValue ?? -1
+            check("every conversion matches Linux exactly (\(n) copies × apps, \(Int(Date().timeIntervalSince(started) * 1000)) ms)", n > 500 && bad == 0, res)
+        }
 
         // 2. The clipboard: both formats, Morph's own mark, and RTF-only copies.
         let before = Clip.changeCount()

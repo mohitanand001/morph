@@ -30,6 +30,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/selftest"
           export MORPH_HOME="$RUNNER_TEMP/morph-home"
+          node tools/parity-cases.js "$RUNNER_TEMP/parity.json"
+          export MORPH_PARITY="$RUNNER_TEMP/parity.json"
           mkdir -p "$MORPH_HOME"
           set +e
           mac/build/Morph.app/Contents/MacOS/Morph --selftest "$RUNNER_TEMP/selftest/results.json"
