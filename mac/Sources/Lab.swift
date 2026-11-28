@@ -46,7 +46,7 @@ final class Lab: NSObject, NSApplicationDelegate {
         panel.onAction = { [weak self] a in self?.bridge.action(a) }
         guard bridge.load() else { check("morph.js loads", false); finish(); return }
         bridge.start()
-        Task { @MainActor in await self.run(); self.finish() }
+        Task { @MainActor in await self.run(); await self.more(); self.finish() }
     }
 
     // ---------------------------------------------------------------- helpers
@@ -335,6 +335,138 @@ final class Lab: NSObject, NSApplicationDelegate {
         // Nothing copied was written to any file Morph keeps.
         let kept = [paths.settings, paths.log].compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined()
         check("nothing copied is in Morph's files (settings, log)", !kept.contains("ship") && !kept.contains("correct horse") && !kept.contains("James Miller") && !kept.contains("s3cret"))
+    }
+
+    // ---------------------------------------------------------------- more: settings, shortcuts, load, resources
+    func openPanelByClick() async -> Bool {
+        if (await state())["open"] as? Bool == true { return true }
+        for _ in 0..<3 {
+            let f = panel.window.frame
+            await click(NSPoint(x: f.midX, y: f.maxY - 18))
+            if await waitFor(1.5, { (await self.state())["open"] as? Bool == true }) { return true }
+        }
+        return false
+    }
+    func residentMB() -> Double {
+        var info = mach_task_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / MemoryLayout<natural_t>.size)
+        let r = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count) } }
+        return r == KERN_SUCCESS ? Double(info.resident_size) / 1_048_576 : 0
+    }
+    func cpuSeconds() -> Double {
+        var u = rusage()
+        getrusage(RUSAGE_SELF, &u)
+        return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1_000_000
+    }
+    func convertOnce(_ text: String, timeout: Double = 4) async -> Bool {
+        await open("chat")
+        await copy("chat", ["text": text])
+        await open("slack")
+        return await waitFor(timeout) { self.ownOnClipboard() }
+    }
+
+    func more() async {
+        // Undo puts back what you copied.
+        _ = await convertOnce(MD)
+        bridge.action("orig:")
+        let undone = await waitFor(3) { self.clipText().contains("**ship**") }
+        check("Undo puts the original copy back on the clipboard", undone, clipText())
+
+        // Your own list of apps: a copy from an app that is not on it is not read.
+        bridge.action("view:edit"); bridge.action("toggle:readfrom"); bridge.action("view:main")
+        await sleep(0.3)
+        let listOnly = (settings()["readFrom"] as? String ?? "any") != "any"
+        await open("chat")
+        await copy("chat", ["text": "list only **check** here"])
+        await open("slack")
+        await sleep(1.5)
+        let st = await state()
+        check("with your own list of apps, a copy from an app not on it is not read", listOnly && !ownOnClipboard() && str(st, "source").contains("Not read"), "\(settings()["readFrom"] ?? "-") | \(str(st, "source"))")
+        bridge.action("view:edit"); bridge.action("toggle:readfrom"); bridge.action("view:main")
+        await sleep(0.3)
+        check("…and All apps is back on", (settings()["readFrom"] as? String ?? "any") == "any", Json.string(settings()))
+
+        // A shortcut switched off in Settings (with the mouse) no longer does anything; on again, it works.
+        var keyRow = false
+        if await openPanelByClick() {
+            bridge.action("view:keys")
+            await sleep(0.5)
+            keyRow = await clickText(".opt", containing: "Paste converted")
+            await sleep(0.6)
+        }
+        await open("chat")
+        await copy("chat", ["text": "Shortcut check:\n\n- **one**"])
+        await open("jira")
+        _ = await cmd("jira", ["cmd": "clear"])
+        press(kVK_ANSI_V, [.maskControl, .maskAlternate])
+        await sleep(1.5)
+        let offText = (await cmd("jira", ["cmd": "report"]) ?? [:])["text"] ?? "?"
+        check("a shortcut switched off in Settings does nothing", keyRow && offText.isEmpty, "row clicked: \(keyRow), pasted: '\(offText)'")
+        if await openPanelByClick() { bridge.action("view:keys"); await sleep(0.5); _ = await clickText(".opt", containing: "Paste converted"); await sleep(0.6); bridge.action("view:main") }
+        await open("jira")
+        _ = await cmd("jira", ["cmd": "clear"])
+        press(kVK_ANSI_V, [.maskControl, .maskAlternate])
+        let onAgain = await waitFor(4) { ((await self.cmd("jira", ["cmd": "report"]) ?? [:])["text"] ?? "").contains("one") }
+        check("…and switched on again, it works", onAgain)
+
+        // The three sizes.
+        if await openPanelByClick() {
+            bridge.action("view:settings")
+            var widths: [Int] = []
+            for z in ["s", "m", "l"] {
+                bridge.action("size:" + z)
+                await sleep(0.6)
+                widths.append(Int(panel.window.frame.width))
+            }
+            check("Small, Medium and Large change the panel's width", widths == [420, 460, 520], "\(widths)")
+            bridge.action("size:m"); bridge.action("view:main")
+            await sleep(0.4)
+            await click(NSPoint(x: 460, y: 360)) // close it
+        } else { check("the panel opens for the sizes", false) }
+
+        // Quick buttons on the tab: one click converts for that app.
+        bridge.action("toggle:tabicons")
+        await sleep(0.6)
+        await open("chat")
+        await copy("chat", ["text": MD])
+        await open("editor")
+        await sleep(0.5)
+        let tabH = panel.window.frame.height
+        let quick = await clickText(".sbtn")
+        let quickDone = await waitFor(3) { self.ownOnClipboard() }
+        check("quick buttons on the tab: one click converts", tabH > 100 && quick && quickDone, "tab height \(tabH), clicked \(quick)")
+        bridge.action("toggle:tabicons")
+
+        // Several copies in quick succession: the last one counts.
+        await open("chat")
+        for i in 1...5 { _ = await cmd("chat", ["cmd": "copy", "text": "copy number \(i) **bold**"]); await sleep(0.1) }
+        await sleep(0.8)
+        await open("slack")
+        let last = await waitFor(4) { self.ownOnClipboard() }
+        check("five quick copies: the last one is converted", last && clipText().contains("copy number 5"), clipText())
+
+        // A big copy: a 1,500-row table.
+        let big = "| # | Name | Amount |\n|---|---|---|\n" + (1...1500).map { "| \($0) | Person \($0) | \($0 * 7) |" }.joined(separator: "\n")
+        let t0 = Date()
+        let bigOk = await convertOnce(big, timeout: 15)
+        let ms = Int(Date().timeIntervalSince(t0) * 1000) - 1500 // minus the lab's own waits
+        check("a 1,500-row table (\(big.count / 1024) KB) is converted (\(max(ms, 0)) ms)", bigOk && clipText().contains("Person 1500"), String(clipText().suffix(80)))
+
+        // Twenty copy-and-convert rounds: every one works, and memory stays put.
+        let mem0 = residentMB()
+        var good = 0
+        for i in 1...20 { if await convertOnce("Round \(i):\n\n- **item** \(i)\n- other", timeout: 4), clipText().contains("Round \(i)") { good += 1 } }
+        let mem1 = residentMB()
+        check("20 rounds of copy, switch, convert: all work", good == 20, "\(good) of 20")
+        check("…and memory grows less than 80 MB (\(Int(mem0)) → \(Int(mem1)) MB)", mem1 - mem0 < 80)
+
+        // Idle: looking for copies every 0.3 s costs next to nothing.
+        await open("editor")
+        await sleep(1)
+        let c0 = cpuSeconds(), w0 = Date()
+        await sleep(10)
+        let share = (cpuSeconds() - c0) / Date().timeIntervalSince(w0) * 100
+        check("idle, Morph uses under 3% of one core (\(String(format: "%.2f", share))%)", share < 3)
     }
 
     func finish() {

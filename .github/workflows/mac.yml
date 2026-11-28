@@ -54,7 +54,13 @@ jobs:
   # The Mac lab: Morph with stand-in apps, real keys, mouse and clipboard; then the installer, an update and
   # uninstall, each for real, in temporary folders.
   lab:
-    runs-on: macos-latest
+    # On a mac-* branch: several macOS versions and Intel, and the newest twice (to catch flaky checks).
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(startsWith(github.ref, 'refs/heads/mac-') && '[{"os":"macos-latest","n":"1"},{"os":"macos-latest","n":"2"},{"os":"macos-15","n":"1"},{"os":"macos-15-intel","n":"1"}]' || '[{"os":"macos-latest","n":"1"}]') }}
+    runs-on: ${{ matrix.os }}
+    name: lab (${{ matrix.os }} ${{ matrix.n }})
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -70,7 +76,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: morph-mac-lab
+          name: morph-mac-lab-${{ matrix.os }}-${{ matrix.n }}
           path: ${{ runner.temp }}/maclab-out
 
   # Publishes the Mac app as the release v<version> (the installer and in-app updates download it from there):
